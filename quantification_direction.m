@@ -2,11 +2,13 @@ clear;
 clc;
 
 %% === Inputs ===
-current_sequence = 'sequence1';
-output_folder    = 'sequence1_output';
+current_sequence = 'sequence4';
+output_folder    = 'sequence4_output';
 % 460 for sequence1, 300 for sequence2, 350 for sequence3, 293 for sequence4
 % 320 for sequence0501, 380 for sequence0507, 355 for sequence0515
-sequence_length = 460;
+% 330 for sequence0517, 350 for sequence0522, 350 for sequence0528
+% 320 for sequence0605
+sequence_length = 293;
 target_apical_num = 2;     % which apical boundary to use (from left)
 mutant = false;
 
@@ -121,10 +123,47 @@ if ~mutant
             neuromast(key) = all_pos;
         end
     end
+else
+    if current_sequence == "sequence0501"
+        target_x = 265;
+    elseif current_sequence == "sequence0507"
+        target_x = 228;
+    elseif current_sequence == "sequence0515"
+        target_x = 530;
+    elseif current_sequence == "sequence0517"
+        target_x = 497;
+    elseif current_sequence == "sequence0522"
+        target_x = 219;
+    elseif current_sequence == "sequence0528"
+        target_x = 228;
+    elseif current_sequence == "sequence0605"
+        target_x = 300;
+    end 
 
-    %% === Handle divisions: replace parent tracks by merged parent/child for all groups ===
-    neuromast  = replace_parents_with_children(neuromast,  all_positions, parent_to_child_map, sequence_length);
-end 
+    % Collect initial X for all cells present at frame 1
+    x0 = zeros(1, numel(keys_list));
+    for i = 1:numel(keys_list)
+        first_p = first_positions(keys_list{i});
+        x0(i) = first_p(3);  % third coord = X
+    end
+
+    % Distances to target_x and select closest 25%
+    d = abs(x0 - target_x);
+    [~, sort_idx] = sort(d, 'ascend');
+
+    K = max(1, round(0.25 * numel(keys_list)));   % 25% of first-frame cells
+    sel_keys = keys_list(sort_idx(1:K));
+
+    % Build neuromast dict using the selected keys
+    neuromast = containers.Map();
+    for j = 1:numel(sel_keys)
+        key = sel_keys{j};
+        neuromast(key) = all_positions(key);
+    end
+end
+
+%% === Handle divisions: replace parent tracks by merged parent/child for all groups ===
+neuromast  = replace_parents_with_children(neuromast,  all_positions, parent_to_child_map, sequence_length);
 
 %% --- Define reference as the 20 rightmost cells by X at t=1 ---
 reference = containers.Map();
@@ -182,72 +221,79 @@ end
 
 writetable(T, csv_filename);
 
+%% === Per-cell cosine to reference, averaged across cells (per frame) ===
+sim_pri = compute_mean_cosine_similarity(reference, ref_dir, num_frames);
+sim_neu = compute_mean_cosine_similarity(neuromast,  ref_dir, num_frames);
 
-if ~mutant 
-    %% === Per-cell cosine to reference, averaged across cells (per frame) ===
-    sim_pri = compute_mean_cosine_similarity(reference, ref_dir, num_frames);
-    sim_neu = compute_mean_cosine_similarity(neuromast,  ref_dir, num_frames);
-    
-    % Optional smoothing of curves
-    smooth_window = 10;
-    sim_pri = movmean(sim_pri, smooth_window, 'omitnan');
-    sim_neu = movmean(sim_neu, smooth_window, 'omitnan');
-    
-    %% === Plot ===
-    figure;
-    plot(1:num_frames, sim_pri, 'g', 'LineWidth', 1.5); hold on;
-    plot(1:num_frames, sim_neu, 'r', 'LineWidth', 1.5);
-    yline(1, '--k'); yline(0, '--k'); yline(-1, '--k');
-    xlabel('Frame', 'FontSize', 14);
-    ylabel('Mean per-cell cosine to Reference', 'FontSize', 14);
-    ylim([-1, 1]);
-    legend('Primordium', 'Neuromast', ...
-           'Location', 'SouthWest', 'FontSize', 12);
-    title('Per-Cell Cosine Similarity to Reference (Averaged per Frame)', 'FontSize', 16);
-    grid on;
+% Optional smoothing of curves
+smooth_window = 10;
+sim_pri = movmean(sim_pri, smooth_window, 'omitnan');
+sim_neu = movmean(sim_neu, smooth_window, 'omitnan');
+
+%% === Plot ===
+h1 = figure('Visible','on');
+plot(1:num_frames, sim_pri, 'g', 'LineWidth', 1.5); hold on;
+plot(1:num_frames, sim_neu, 'r', 'LineWidth', 1.5);
+yline(1, '--k'); yline(0, '--k'); yline(-1, '--k');
+xlabel('Frame', 'FontSize', 14);
+ylabel('Mean per-cell cosine to Reference', 'FontSize', 14);
+ylim([-1, 1]);
+legend('Primordium', 'Neuromast', ...
+       'Location', 'SouthWest', 'FontSize', 12);
+title('Per-Cell Cosine Similarity to Reference (Averaged per Frame)', 'FontSize', 16);
+grid on;
+savefig(h1, fullfile(output_folder, 'direction_cosine_similarity.fig'));
+%exportgraphics(h1, fullfile(output_folder, 'direction_cosine_similarity.png'), 'Resolution',300);
+close(h1);
 
 
-    %% === Std of per-cell cosine to Reference (per frame) ===
-    std_pri = compute_std_cosine_similarity(reference, ref_dir, num_frames);
-    std_neu = compute_std_cosine_similarity(neuromast,  ref_dir, num_frames);
+%% === Std of per-cell cosine to Reference (per frame) ===
+std_pri = compute_std_cosine_similarity(reference, ref_dir, num_frames);
+std_neu = compute_std_cosine_similarity(neuromast,  ref_dir, num_frames);
 
-    % Optional smoothing (match your mean curves)
-    std_pri = movmean(std_pri, smooth_window, 'omitnan');
-    std_neu = movmean(std_neu, smooth_window, 'omitnan');
+% Optional smoothing (match your mean curves)
+std_pri = movmean(std_pri, smooth_window, 'omitnan');
+std_neu = movmean(std_neu, smooth_window, 'omitnan');
 
-    %% === Plot STD ===
-    figure;
-    plot(1:num_frames, std_pri, 'g', 'LineWidth', 1.5); hold on;
-    plot(1:num_frames, std_neu, 'r', 'LineWidth', 1.5);
-    yline(0, '--k');
-    xlabel('Frame', 'FontSize', 14);
-    ylabel('Std of cosine similarity to reference', 'FontSize', 14);
-    ylim([0, 1]);  % cosine similarity std is in [0, 1] ideally
-    legend('Primordium', 'Neuromast', ...
-           'Location', 'SouthWest', 'FontSize', 12);
-    title('Std of cosine similarity', 'FontSize', 16);
-    grid on;
+%% === Plot STD ===
+h2 = figure('Visible','on');
+plot(1:num_frames, std_pri, 'g', 'LineWidth', 1.5); hold on;
+plot(1:num_frames, std_neu, 'r', 'LineWidth', 1.5);
+yline(0, '--k');
+xlabel('Frame', 'FontSize', 14);
+ylabel('Std of cosine similarity to reference', 'FontSize', 14);
+ylim([0, 1]);  % cosine similarity std is in [0, 1] ideally
+legend('Primordium', 'Neuromast', ...
+       'Location', 'NorthWest', 'FontSize', 12);
+title('Std of cosine similarity', 'FontSize', 16);
+grid on;
+savefig(h2, fullfile(output_folder, 'direction_std.fig'));
+%exportgraphics(h2, fullfile(output_folder, 'direction_std.png'), 'Resolution',300);
+close(h2);
 
-    %% === CV of per-cell cosine to Reference (per frame) ===
-    cv_pri = compute_cv_cosine_similarity(reference, ref_dir, num_frames);
-    cv_neu = compute_cv_cosine_similarity(neuromast,  ref_dir, num_frames);
 
-    % Optional smoothing to match other curves
-    cv_pri = movmean(cv_pri, smooth_window, 'omitnan');
-    cv_neu = movmean(cv_neu, smooth_window, 'omitnan');
+%% === CV of per-cell cosine to Reference (per frame) ===
+cv_pri = compute_cv_cosine_similarity(reference, ref_dir, num_frames);
+cv_neu = compute_cv_cosine_similarity(neuromast,  ref_dir, num_frames);
 
-    %% === Plot CV ===
-    figure;
-    plot(1:num_frames, cv_pri, 'g', 'LineWidth', 1.5); hold on;
-    plot(1:num_frames, cv_neu, 'r', 'LineWidth', 1.5);
-    yline(0, '--k');
-    xlabel('Frame', 'FontSize', 14);
-    ylabel('CV (std / |mean|) of cosine similarity to reference', 'FontSize', 14);
-    legend('Primordium', 'Neuromast', ...
-           'Location', 'NorthEast', 'FontSize', 12);
-    title('CV of cosine similarity', 'FontSize', 16);
-    grid on;
-end
+% Optional smoothing to match other curves
+cv_pri = movmean(cv_pri, smooth_window, 'omitnan');
+cv_neu = movmean(cv_neu, smooth_window, 'omitnan');
+
+%% === Plot CV ===
+h3 = figure('Visible','on');
+plot(1:num_frames, cv_pri, 'g', 'LineWidth', 1.5); hold on;
+plot(1:num_frames, cv_neu, 'r', 'LineWidth', 1.5);
+yline(0, '--k');
+xlabel('Frame', 'FontSize', 14);
+ylabel('CV (std / |mean|) of cosine similarity to reference', 'FontSize', 14);
+legend('Primordium', 'Neuromast', ...
+       'Location', 'NorthWest', 'FontSize', 12);
+title('CV of cosine similarity', 'FontSize', 16);
+grid on;
+savefig(h3, fullfile(output_folder, 'direction_cv.fig'));
+%exportgraphics(h3, fullfile(output_folder, 'direction_cv.png'), 'Resolution',300);
+close(h3);
 
 %%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%
 %                               FUNCTIONS

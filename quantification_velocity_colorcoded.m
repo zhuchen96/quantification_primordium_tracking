@@ -1,8 +1,8 @@
 clear; clc;
 
 %% USER SETTINGS -----------------------------------------------------------
-current_sequence = 'sequence1';
-output_folder    = 'sequence1_output';
+current_sequence = 'sequence0605';
+output_folder    = 'sequence0605_output';
 video_name       = 'velocity_video';
 csv_filename     = 'velocity_results.csv';   % inside output_folder
 fps              = 5;

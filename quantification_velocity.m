@@ -2,11 +2,13 @@ clear;
 clc;
 
 %% === Inputs ===
-current_sequence = 'sequence1';
-output_folder    = 'sequence1_output';
+current_sequence = 'sequence4';
+output_folder    = 'sequence4_output';
 % 460 for sequence1, 300 for sequence2, 350 for sequence3, 293 for sequence4
 % 320 for sequence0501, 380 for sequence0507, 355 for sequence0515
-sequence_length = 460;
+% 330 for sequence0517, 350 for sequence0522, 350 for sequence0528
+% 320 for sequence0605
+sequence_length = 293;
 target_apical_num = 2;      % which apical boundary to use (from left)
 mutant = false;
 
@@ -19,7 +21,18 @@ jsonText = fileread(fullfile(current_sequence, 'mitosis_info.json'));
 dataStruct = jsondecode(jsonText);
 
 %% Load displacement CSV
-displacement = readtable(fullfile(current_sequence, 'muscle_cells_displacement_summary.csv'));
+disp_csv = fullfile(current_sequence, 'muscle_cells_displacement_summary.csv');
+if isfile(disp_csv)
+    displacement = readtable(disp_csv);
+else
+    warning('Displacement CSV not found. Using zeros (no correction).');
+    displacement = table( ...
+        zeros(sequence_length-1,1), ...
+        zeros(sequence_length-1,1), ...
+        zeros(sequence_length-1,1), ...
+        'VariableNames', {'Avg_X_Displacement','Avg_Y_Displacement','Avg_Z_Displacement'} ...
+    );
+end
 
 %% === Build child-parent pairs (x-format ids) ===
 children = dataStruct.Children;
@@ -126,10 +139,48 @@ if ~mutant
             neuromast(key) = all_pos;
         end
     end
+else
+    if current_sequence == "sequence0501"
+        target_x = 265;
+    elseif current_sequence == "sequence0507"
+        target_x = 228;
+    elseif current_sequence == "sequence0515"
+        target_x = 530;
+    elseif current_sequence == "sequence0517"
+        target_x = 497;
+    elseif current_sequence == "sequence0522"
+        target_x = 219;
+    elseif current_sequence == "sequence0528"
+        target_x = 228;
+    elseif current_sequence == "sequence0605"
+        target_x = 300;
+    end 
 
-    %% === Handle divisions: replace parent tracks by merged parent/child for all groups ===
-    neuromast  = replace_parents_with_children(neuromast,  all_positions, parent_to_child_map, sequence_length);
-end 
+    % Collect initial X for all cells present at frame 1
+    x0 = zeros(1, numel(keys_list));
+    for i = 1:numel(keys_list)
+        first_p = first_positions(keys_list{i});
+        x0(i) = first_p(3);  % third coord = X
+    end
+
+    % Distances to target_x and select closest 25%
+    d = abs(x0 - target_x);
+    [~, sort_idx] = sort(d, 'ascend');
+
+    K = max(1, round(0.25 * numel(keys_list)));   % 25% of first-frame cells
+    sel_keys = keys_list(sort_idx(1:K));
+
+    % Build neuromast dict using the selected keys
+    neuromast = containers.Map();
+    for j = 1:numel(sel_keys)
+        key = sel_keys{j};
+        neuromast(key) = all_positions(key);
+    end
+end
+
+%% === Handle divisions: replace parent tracks by merged parent/child for all groups ===
+neuromast  = replace_parents_with_children(neuromast,  all_positions, parent_to_child_map, sequence_length);
+
 % --- Define reference as the 20 rightmost cells by X at t=1 ---
 reference = containers.Map();
 
@@ -226,28 +277,35 @@ ratio_x_pri   = movmean(ratio_x_pri,   smooth_window, 'omitnan');
 ratio_x_neu   = movmean(ratio_x_neu,   smooth_window, 'omitnan');
 
 % Plot: ABS speed ratio (group / reference) over time
-figure;
+% Plot: ABS speed ratio (group / reference) over time
+h1 = figure('Visible','on');   % or 'off' if不需要显示
 plot(1:num_frames, ratio_abs_pri, 'g', 'LineWidth', 1.5); hold on;
 plot(1:num_frames, ratio_abs_neu, 'r', 'LineWidth', 1.5);
-yline(1, '--k');  % same as reference
+yline(1, '--k');
 xlabel('Frame', 'FontSize', 14);
 ylabel('Mean ratio to reference abs speed', 'FontSize', 14);
-legend('Primordium', 'Neuromast', ...
-       'Location', 'SouthWest', 'FontSize', 12);
+legend('Primordium', 'Neuromast', 'Location', 'SouthWest', 'FontSize', 12);
 title('Relative Absolute Speed vs Reference (Per-Frame Mean Ratio)', 'FontSize', 16);
 grid on;
 
+savefig(h1, fullfile(output_folder, 'velocity_abs.fig'));                         % 可编辑
+%exportgraphics(h1, fullfile(output_folder, 'velocity_abs.png'), 'Resolution',300);% 静态图
+close(h1);
+
 % Plot: X-velocity ratio (group / reference) over time
-figure;
+h2 = figure('Visible','on');
 plot(1:num_frames, ratio_x_pri, 'g', 'LineWidth', 1.5); hold on;
 plot(1:num_frames, ratio_x_neu, 'r', 'LineWidth', 1.5);
 yline(1, '--k');
 xlabel('Frame', 'FontSize', 14);
 ylabel('Mean ratio to reference x-velocity', 'FontSize', 14);
-legend('Primordium', 'Neuromast', ...
-       'Location', 'SouthWest', 'FontSize', 12);
+legend('Primordium', 'Neuromast', 'Location', 'SouthWest', 'FontSize', 12);
 title('Relative X-Velocity vs Reference (Per-Frame Mean Ratio)', 'FontSize', 16);
 grid on;
+
+savefig(h2, fullfile(output_folder, 'velocity_x_direction.fig'));
+%exportgraphics(h2, fullfile(output_folder, 'velocity_x_direction.png'), 'Resolution',300);
+close(h2);
 
 %%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%
 %                               FUNCTIONS

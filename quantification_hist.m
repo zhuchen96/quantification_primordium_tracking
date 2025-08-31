@@ -2,10 +2,12 @@ clear;
 clc;
 
 %% === Inputs ===
-current_sequence = 'sequence0501';
-output_folder    = 'sequence0501_output';
+current_sequence = 'sequence0605';
+output_folder    = 'sequence0605_output';
 % 460 for sequence1, 300 for sequence2, 350 for sequence3, 293 for sequence4
 % 320 for sequence0501, 380 for sequence0507, 355 for sequence0515
+% 330 for sequence0517, 350 for sequence0522, 350 for sequence0528
+% 320 for sequence0605
 sequence_length = 320;
 target_apical_num = 2;     % which apical boundary to use (from left)
 mutant = true;
@@ -125,6 +127,18 @@ if ~mutant
 else
     if current_sequence == "sequence0501"
         target_x = 265;
+    elseif current_sequence == "sequence0507"
+        target_x = 228;
+    elseif current_sequence == "sequence0515"
+        target_x = 530;
+    elseif current_sequence == "sequence0517"
+        target_x = 497;
+    elseif current_sequence == "sequence0522"
+        target_x = 219;
+    elseif current_sequence == "sequence0528"
+        target_x = 228;
+    elseif current_sequence == "sequence0605"
+        target_x = 300;
     end 
 
     % Collect initial X for all cells present at frame 1
@@ -217,7 +231,7 @@ function visualize_reference_slider_multi(neuromast, reference, other, sequence_
     % --------- CONFIG ----------
     idxX = 3;                      % horizontal axis = 3rd coord
     idxY = 2;                      % vertical axis = 2nd coord
-    imgW = 3000; imgH = 300;       % axis limits for scatter
+    imgW = 3000; imgH = 350;       % axis limits for scatter
     nFrames = sequence_length;
 
     % Colors & labels
@@ -318,14 +332,17 @@ function visualize_reference_slider_multi(neuromast, reference, other, sequence_
             plot(ax, cos(theta)*r, sin(theta)*r, 'Color',[0.8 0.8 0.8]);
         end
 
-        % Spokes every 45°
-        for ang = 0:45:315
+        % Spokes at bin boundaries (-22.5:45:337.5)
+        for ang = -22.5:45:337.5
             plot(ax, [0 cosd(ang)], [0 sind(ang)], 'Color',[0.8 0.8 0.8]);
         end
 
-        % Degree labels at outer edge
-        for ang = 0:45:315
-            text(ax, 1.05*cosd(ang), 1.05*sind(ang), sprintf('%d°', ang), ...
+        % Degree labels at bin centers (0,45,90,135,±180,-135,-90,-45)
+        binCenters = [0 45 90 135 180 -135 -90 -45];
+        for ang = binCenters
+            txt = sprintf('%d°', ang);
+            if ang == 180, txt = '±180°'; end   % show ±180 instead of 180
+            text(ax, 1.05*cosd(ang), 1.05*sind(ang), txt, ...
                 'HorizontalAlignment','center','VerticalAlignment','middle', ...
                 'FontSize',8, 'Color',[0.3 0.3 0.3]);
         end

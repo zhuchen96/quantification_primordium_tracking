@@ -2,11 +2,13 @@ clear;
 clc;
 
 %% === Inputs ===
-current_sequence = 'sequence1';
-output_folder    = 'sequence1_output';
+current_sequence = 'sequence4';
+output_folder    = 'sequence4_output';
 % 460 for sequence1, 300 for sequence2, 350 for sequence3, 293 for sequence4
 % 320 for sequence0501, 380 for sequence0507, 355 for sequence0515
-sequence_length = 460;
+% 330 for sequence0517, 350 for sequence0522, 350 for sequence0528
+% 320 for sequence0605
+sequence_length = 293;
 target_apical_num = 2;     % which apical boundary to use (from left)
 mutant = false;
 
@@ -277,8 +279,8 @@ else
             child_list{end+1} = current;
         
             if isKey(parent_to_child_map, current)
-                children = parent_to_child_map(current);
-                stack = [stack, children];  % Add children to stack
+                children_nodes = parent_to_child_map(current);
+                stack = [stack, children_nodes];  % Add children to stack
             end
         end
     
@@ -381,9 +383,9 @@ else
         % Find when this cell divides (i.e., first time any child appears)
         divide_frame = sequence_length;
         if isKey(parent_to_child_map, key)
-            children = parent_to_child_map(key);
-            for j = 1:length(children)
-                child_traj = all_positions(children{j});
+            children_nodes1 = parent_to_child_map(key);
+            for j = 1:length(children_nodes1)
+                child_traj = all_positions(children_nodes1{j});
                 for tf = 1:length(child_traj)
                     if ~isempty(child_traj{tf})
                         divide_frame = min(divide_frame, tf);
@@ -545,7 +547,44 @@ if ~mutant
             neuromast(key) = all_pos;
         end
     end
-end 
+else
+    if current_sequence == "sequence0501"
+        target_x = 265;
+    elseif current_sequence == "sequence0507"
+        target_x = 228;
+    elseif current_sequence == "sequence0515"
+        target_x = 530;
+    elseif current_sequence == "sequence0517"
+        target_x = 497;
+    elseif current_sequence == "sequence0522"
+        target_x = 219;
+    elseif current_sequence == "sequence0528"
+        target_x = 228;
+    elseif current_sequence == "sequence0605"
+        target_x = 300;
+    end 
+
+    % Collect initial X for all cells present at frame 1
+    x0 = zeros(1, numel(keys_list));
+    for i = 1:numel(keys_list)
+        first_p = first_positions(keys_list{i});
+        x0(i) = first_p(3);  % third coord = X
+    end
+
+    % Distances to target_x and select closest 25%
+    d = abs(x0 - target_x);
+    [~, sort_idx] = sort(d, 'ascend');
+
+    K = max(1, round(0.25 * numel(keys_list)));   % 25% of first-frame cells
+    sel_keys = keys_list(sort_idx(1:K));
+
+    % Build neuromast dict using the selected keys
+    neuromast = containers.Map();
+    for j = 1:numel(sel_keys)
+        key = sel_keys{j};
+        neuromast(key) = all_positions(key);
+    end
+end
     
 %% --- Define reference as the 20 rightmost cells by X at t=1 ---
 reference = containers.Map();
@@ -609,6 +648,7 @@ ylabel('Normalized average MSRD');
 title('Group-averaged MSRD over time');
 legend('Location','best');
 hold off;
+savefig(fullfile(output_folder, 'msrd.fig'));
 %exportgraphics(gcf, fullfile(output_folder,'msrd.png'), 'Resolution', 300);
 
 % Recursive function to find earliest ancestor with valid position at t = 0
